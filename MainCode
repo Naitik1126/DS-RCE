@@ -1,0 +1,128 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct Item {
+    int id;
+    char name[50];
+    double price;
+    struct Item *next;
+} Item;
+
+#define MAXOPS 200
+typedef struct {
+    char type; // 'A' = add, 'R' = remove
+    int id;
+    char name[50];
+    double price;
+} Op;
+
+Op ops[MAXOPS];
+int top = -1;
+
+void pushOp(char type, int id, const char *name, double price) {
+    if (top < MAXOPS-1) {
+        top++;
+        ops[top].type = type;
+        ops[top].id = id;
+        strcpy(ops[top].name, name);
+        ops[top].price = price;
+    }
+}
+
+int popOp(Op *out) {
+    if (top < 0) return 0;
+    *out = ops[top--];
+    return 1;
+}
+
+/* Linked-list cart operations */
+Item* addHead(Item *head, int id, const char *name, double price) {
+    Item *t = malloc(sizeof(Item));
+    t->id = id; t->price = price;
+    strncpy(t->name, name, 49); t->name[49] = 0;
+    t->next = head;
+    return t;
+}
+
+Item* removeById(Item *head, int id, Op *removed) {
+    Item *p = head, *prev = NULL;
+    while (p) {
+        if (p->id == id) {
+            if (prev) prev->next = p->next; else head = p->next;
+            if (removed) {
+                removed->type = 'R';
+                removed->id = p->id;
+                strcpy(removed->name, p->name);
+                removed->price = p->price;
+            }
+            free(p);
+            return head;
+        }
+        prev = p; p = p->next;
+    }
+    return head;
+}
+
+void displayCart(Item *head) {
+    if (!head) { printf("Cart is empty\n"); return; }
+    printf("Cart items:\n");
+    double total = 0;
+    for (Item *p = head; p; p = p->next) {
+        printf("ID:%d  Name:%s  Price: %.2f\n", p->id, p->name, p->price);
+        total += p->price;
+    }
+    printf("Total: %.2f\n", total);
+}
+
+/* Undo last operation */
+Item* undo(Item *head) {
+    Op last;
+    if (!popOp(&last)) {
+        printf("Nothing to undo\n");
+        return head;
+    }
+    if (last.type == 'A') {
+        // last was Add -> remove the added id
+        head = removeById(head, last.id, NULL);
+        printf("Undid Add of ID %d\n", last.id);
+    } else if (last.type == 'R') {
+        // last was Remove -> re-add the removed item (at head)
+        head = addHead(head, last.id, last.name, last.price);
+        printf("Undid Remove: re-added ID %d\n", last.id);
+    }
+    return head;
+}
+
+/* Simple demo-run using menu */
+int main() {
+    Item *cart = NULL;
+    int choice;
+    while (1) {
+        printf("\n1:Add 2:Remove 3:Display 4:Undo 5:Exit\nChoice: ");
+        if (scanf("%d", &choice) != 1) break;
+        if (choice == 1) {
+            int id; char name[50]; double price;
+            printf("Enter id name price: ");
+            scanf("%d %49s %lf", &id, name, &price);
+            cart = addHead(cart, id, name, price);
+            pushOp('A', id, name, price);
+            printf("Added item %d\n", id);
+        } else if (choice == 2) {
+            int id; printf("Enter id to remove: "); scanf("%d", &id);
+            Op removed;
+            cart = removeById(cart, id, &removed);
+            if (removed.id) {
+                pushOp('R', removed.id, removed.name, removed.price);
+                printf("Removed item %d\n", id);
+            } else printf("Item %d not found\n", id);
+        } else if (choice == 3) {
+            displayCart(cart);
+        } else if (choice == 4) {
+            cart = undo(cart);
+        } else break;
+    }
+    /* free remaining nodes */
+    while (cart) { Item *t = cart; cart = cart->next; free(t); }
+    return 0;
+}
